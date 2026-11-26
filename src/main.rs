@@ -167,21 +167,24 @@ fn main() {
     let filenames2: Vec<_> = args[2].split(',').collect();
     assert_eq!(filenames1.len(), filenames2.len(), "Unequal number of first and second read files");
 
-    let out_filename = Path::new(&args[3]);
-    let tmp_filename = match out_filename.extension() {
-        Some(ext) => {
-            let ext = ext.to_str().expect("Filename extension is not UTF-8");
-            out_filename.with_extension(format!("tmp.{}", ext))
-        }
-        None => out_filename.with_added_extension("tmp"),
+    let out_filename = &args[3];
+    let out_path = Path::new(out_filename);
+    let tmp_path = if out_filename == "-" || out_filename.starts_with("/dev/") {
+        out_path.to_path_buf()
+    } else {
+        let new_ext = out_path.extension()
+            .map(|ext| format!("tmp.{}", ext.to_str().unwrap())).unwrap_or("tmp".to_string());
+        out_path.with_added_extension(new_ext)
     };
 
-    let mut f_out = create(&tmp_filename).unwrap();
+    let mut f_out = create(&tmp_path).unwrap();
     let mut start = 1;
     for (fname1, fname2) in filenames1.iter().zip(&filenames2) {
         let f1 = open(fname1).unwrap();
         let f2 = open(fname2).unwrap();
         start = interleave(start, f1, f2, &mut f_out, preserve).unwrap();
     }
-    std::fs::rename(&tmp_filename, &out_filename).unwrap();
+    if out_path != tmp_path {
+        std::fs::rename(&tmp_path, &out_path).unwrap();
+    }
 }
